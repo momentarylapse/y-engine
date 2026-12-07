@@ -44,6 +44,13 @@ enum class SyncMode {
 	SYNCED // wait for next screen frame
 };
 
+// preferences
+enum class OutputFlags {
+	NONE = 0,
+	SRGB = 1,
+	HDR = 2
+};
+
 class SwapChain {
 public:
 	//Array<VkImage> images;
@@ -58,11 +65,11 @@ public:
 	explicit SwapChain(Device* device);
 	~SwapChain();
 
-	void rebuild(int w, int h, bool gamma_correction, SyncMode mode);
+	void rebuild(int w, int h, OutputFlags flags, SyncMode mode);
 
-	static xfer<SwapChain> create(Device* device, int w, int h, bool gamma_correction, SyncMode mode, SwapChain* swap_chain);
+	static xfer<SwapChain> create(Device* device, int w, int h, OutputFlags flags, SyncMode mode, SwapChain* swap_chain);
 #ifdef HAS_LIB_GLFW
-	static xfer<SwapChain> create_for_glfw(Device* device, GLFWwindow* window, bool gamma_correction, SyncMode mode, SwapChain* swap_chain);
+	static xfer<SwapChain> create_for_glfw(Device* device, GLFWwindow* window, OutputFlags flags, SyncMode mode, SwapChain* swap_chain);
 #endif
 
 	Array<VkImage> get_images();
