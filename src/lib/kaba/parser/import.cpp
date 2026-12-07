@@ -14,8 +14,8 @@
 
 namespace kaba {
 
-extern Array<shared<Module>> loading_module_stack;
 void SetImmortal(SyntaxTree *ps);
+Path absolute_path(const Path &filename);
 
 
 Path try_find_in_package(Package* p, const string& name) {
@@ -48,7 +48,7 @@ base::optional<ImportLocation> find_import_module_file(Module *s, const string &
 		while (n < name.num and name[n] == '/')
 			n++;
 
-		Path filename = (s->filename.parent() | string("../").repeat(n-1)).canonical() | (name.sub(n) + ".kaba");
+		Path filename = absolute_path(s->filename.parent() | string("../").repeat(n-1)) | (name.sub(n) + ".kaba");
 		if (os::fs::exists(filename))
 			return ImportLocation{nullptr, filename};
 
@@ -68,7 +68,7 @@ shared<Module> get_import_module(Parser* parser, const string& name, int token_i
 
 	// internal packages?
 	for (auto p: weak(parser->context->internal_packages))
-		if (p->main_module->filename.str() == name)
+		if (p->name == name)
 			return p->main_module;
 
 	auto location = find_import_module_file(parser->tree->module, name);
@@ -76,26 +76,23 @@ shared<Module> get_import_module(Parser* parser, const string& name, int token_i
 		return nullptr;
 		//parser->do_error(format("can not find import '%s'", name), token_id);
 
-	for (auto ss: weak(loading_module_stack))
+	for (auto ss: weak(parser->context->loading_module_stack))
 		if (ss->filename == location->filename)
 			parser->do_error("recursive import", token_id);
 
 	msg_right();
-	shared<Module> include;
-	try {
-		include = parser->context->_load_module_throw(location->filename, parser->tree->module->just_analyse or config.fully_linear_output);
-		include->package = location->package;
-		// os-includes will be appended to syntax_tree... so don't compile yet
-	} catch (kaba::Exception &e) {
+	parser->context->compile_context_import_from(token_id);
+	auto flags = CompilerFlags::None;
+	if (parser->tree->module->just_analyse or config.fully_linear_output)
+		flags = CompilerFlags::JustParse;
+	auto x = parser->context->load_module(location->filename, flags);
+	if (x.has_error()) {
 		msg_left();
-
-		auto p = new Exception(e);
-		e.line = parser->Exp.token_physical_line_no(token_id);
-		e.column = parser->Exp.token_line_offset(token_id);
-		e.filename = parser->tree->module->filename;
-		e.parent = p;
-		throw e;
+		return nullptr;
 	}
+	auto include = *x;
+	include->package = location->package;
+	// os-includes will be appended to syntax_tree... so don't compile yet
 
 	msg_left();
 	return include;

@@ -107,6 +107,7 @@ public:
 
 		profiler::init();
 		kaba::init();
+		kaba::config.show_filenames = true;
 		NetworkManager::init();
 		ch_iter = profiler::create_channel("iter");
 		SchedulerManager::init(ch_iter);

@@ -7,10 +7,9 @@
 #include "compiler/Compiler.h"
 #include "dynamic/dynamic.h"
 #include "lib/lib.h"
-#include "../base/set.h"
-#include "../os/filesystem.h"
-#include "../os/file.h"
-#include "../os/msg.h"
+#include <lib/base/set.h>
+#include <lib/os/filesystem.h>
+#include <lib/os/msg.h>
 
 #if defined(OS_LINUX) || defined(OS_MAC)
 	#include <sys/mman.h>
@@ -22,18 +21,15 @@
 
 namespace kaba {
 
-Path absolute_module_path(const Path &filename);
+Path relative_path(const Path& filename);
 
 
-Array<shared<Module>> loading_module_stack;
 base::set<Module*> _all_modules_;
 
 
-void Module::load(const Path &_filename, bool _just_analyse) {
-	loading_module_stack.add(this);
+base::result_void Module::load_from_source(const string& source, bool _just_analyse) {
+	context->compile_context_begin(this);
 	just_analyse = _just_analyse;
-
-	filename = absolute_module_path(_filename);
 
 	if (config.show_filenames)
 		msg_write("loading " + str(filename));
@@ -43,25 +39,15 @@ void Module::load(const Path &_filename, bool _just_analyse) {
 	auto parser = new Parser(tree.get());
 	tree->parser = parser;
 
-	try {
-		tree->default_import();
+	tree->default_import();
 
-	// read file
-		string buffer = os::fs::read_text(filename);
-		parser->parse_buffer(buffer, just_analyse);
+	RESULT_PROPAGATE_ERROR_VOID_CLEANUP(parser->parse_buffer(source, just_analyse), context->compile_context_end());
 
+	if (!just_analyse)
+		RESULT_PROPAGATE_ERROR_VOID_CLEANUP(Compiler::compile(this), context->compile_context_end());
 
-		if (!just_analyse)
-			Compiler::compile(this);
-
-	} catch (os::fs::FileError &e) {
-		loading_module_stack.pop();
-		do_error("module file not loadable: " + str(filename));
-	} catch (Exception &e) {
-		loading_module_stack.pop();
-		throw e;
-	}
-	loading_module_stack.pop();
+	context->compile_context_end();
+	return base::result_success();
 }
 
 void Module::do_error(const string &str, int override_token) {

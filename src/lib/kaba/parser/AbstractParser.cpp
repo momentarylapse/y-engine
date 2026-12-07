@@ -5,7 +5,7 @@
 
 namespace kaba {
 
-shared<Node> build_abstract_tuple(const Array<shared<Node>> &el);
+shared<Node> build_abstract_tuple(const Array<shared<Node>> &el, int token_id);
 
 AbstractParser::AbstractParser(SyntaxTree* t, ExpressionBuffer& buf):
 		Exp(buf) {
@@ -15,17 +15,21 @@ AbstractParser::AbstractParser(SyntaxTree* t, ExpressionBuffer& buf):
 	Exp.cur_line = nullptr;
 }
 
-void AbstractParser::do_error(const string &str, shared<Node> node) {
-	do_error_exp(str, node->token_id);
+void AbstractParser::do_error(const string &str, shared<Node> node, bool allow_throw) {
+	do_error_exp(str, node->token_id, allow_throw);
 }
 
-void AbstractParser::do_error(const string &str, int token_id) {
-	do_error_exp(str, token_id);
+void AbstractParser::do_error(const string &str, int token_id, bool allow_throw) {
+	do_error_exp(str, token_id, allow_throw);
 }
 
-void AbstractParser::do_error_exp(const string &str, int override_token_id) {
-	if (Exp.lines.num == 0)
-		throw Exception(str, "", 0, 0, 0, tree->module);
+void AbstractParser::do_error_exp(const string &str, int override_token_id, bool allow_throw) {
+	if (Exp.lines.num == 0) {
+		context->add_error(str, "", 0, 0, 0);
+		if (allow_throw)
+			throw Exception(str, "", 0, 0, 0, tree->module);
+		return;
+	}
 
 	// what data do we have?
 	int token_id = Exp.cur_token();
@@ -38,11 +42,13 @@ void AbstractParser::do_error_exp(const string &str, int override_token_id) {
 	int pos = Exp.token_line_offset(token_id);
 	int offset = Exp.token_offset(token_id);
 	string expr = Exp.get_token(token_id);
+	context->add_error(str, expr, offset, physical_line, pos);
 
 #ifdef CPU_ARM
 	msg_error(str);
 #endif
-	throw Exception(str, expr, physical_line, pos, offset, tree->module);
+	if (allow_throw)
+		throw Exception(str, expr, physical_line, pos, offset, tree->module);
 }
 
 void AbstractParser::expect_no_new_line(const string &error_msg) {
@@ -212,7 +218,7 @@ shared<Node> AbstractParser::parse_abstract_operand_extension_array(shared<Node>
 	if (try_consume(",")) {
 		// TODO ...more
 		auto index_b = parse_abstract_operand_greedy();
-		index = build_abstract_tuple({index, index_b});
+		index = build_abstract_tuple({index, index_b}, operand->token_id);
 	}
 	expect_identifier("]", "']' expected after array index");
 
@@ -327,24 +333,24 @@ shared_array<Node> AbstractParser::parse_abstract_call_parameters() {
 
 
 
-shared<Node> build_abstract_list(const Array<shared<Node>> &el) {
-	auto c = new Node(NodeKind::ArrayBuilder, 0, common_types.unknown);
+shared<Node> build_abstract_list(const Array<shared<Node>> &el, int token_id) {
+	auto c = new Node(NodeKind::ArrayBuilder, 0, common_types.unknown, Flags::None, token_id);
 	c->set_num_params(el.num);
 	for (int i=0; i<el.num; i++)
 		c->set_param(i, el[i]);
 	return c;
 }
 
-shared<Node> build_abstract_dict(const Array<shared<Node>> &el) {
-	auto c = new Node(NodeKind::DictBuilder, 0, common_types.unknown);
+shared<Node> build_abstract_dict(const Array<shared<Node>> &el, int token_id) {
+	auto c = new Node(NodeKind::DictBuilder, 0, common_types.unknown, Flags::None, token_id);
 	c->set_num_params(el.num);
 	for (int i=0; i<el.num; i++)
 		c->set_param(i, el[i]);
 	return c;
 }
 
-shared<Node> build_abstract_tuple(const Array<shared<Node>> &el) {
-	auto c = new Node(NodeKind::Tuple, 0, common_types.unknown);
+shared<Node> build_abstract_tuple(const Array<shared<Node>> &el, int token_id) {
+	auto c = new Node(NodeKind::Tuple, 0, common_types.unknown, Flags::None, token_id);
 	c->set_num_params(el.num);
 	for (int i=0; i<el.num; i++)
 		c->set_param(i, el[i]);
@@ -352,7 +358,8 @@ shared<Node> build_abstract_tuple(const Array<shared<Node>> &el) {
 }
 
 shared<Node> AbstractParser::parse_abstract_set_builder() {
-	//Exp.next(); // [
+	int token_id = Exp.cur_token();
+	Exp.next(); // [
 	auto n_for = parse_abstract_for_header();
 
 	auto n_exp = parse_abstract_operand_greedy();
@@ -363,7 +370,7 @@ shared<Node> AbstractParser::parse_abstract_set_builder() {
 
 	expect_identifier("]", "] expected");
 
-	auto n = new Node(NodeKind::ArrayBuilderFor, 0, common_types.unknown);
+	auto n = new Node(NodeKind::ArrayBuilderFor, 0, common_types.unknown, Flags::None, token_id);
 	n->set_num_params(3);
 	n->set_param(0, n_for);
 	n->set_param(1, n_exp);
@@ -373,6 +380,8 @@ shared<Node> AbstractParser::parse_abstract_set_builder() {
 
 
 shared<Node> AbstractParser::parse_abstract_list() {
+	int token_id = Exp.cur_token();
+	Exp.next(); // [
 	shared_array<Node> el;
 	if (!try_consume("]"))
 		while (true) {
@@ -381,10 +390,11 @@ shared<Node> AbstractParser::parse_abstract_list() {
 				break;
 			expect_identifier(",", "',' or ']' expected");
 		}
-	return build_abstract_list(el);
+	return build_abstract_list(el, token_id);
 }
 
-	shared<Node> AbstractParser::parse_abstract_dict() {
+shared<Node> AbstractParser::parse_abstract_dict() {
+	int token_id = Exp.cur_token();
 	Exp.next(); // {
 	shared_array<Node> el;
 	if (!try_consume("}"))
@@ -396,7 +406,7 @@ shared<Node> AbstractParser::parse_abstract_list() {
 				break;
 			expect_identifier(",", "',' or '}' expected in dict");
 		}
-	return build_abstract_dict(el);
+	return build_abstract_dict(el, token_id);
 }
 
 shared<Node> AbstractParser::parse_abstract_token() {
@@ -424,8 +434,8 @@ shared<Node> AbstractParser::parse_abstract_operand(bool prefer_class) {
 		int token = Exp.cur_token();
 		operand = parse_abstract_operand()->deref(common_types.unknown);
 		operand->token_id = token;
-	} else if (try_consume("[")) {
-		if (Exp.cur == "for") {
+	} else if (Exp.cur == "[") {
+		if (Exp.peek_next() == "for") {
 			operand = parse_abstract_set_builder();
 		} else {
 			operand = parse_abstract_list();
@@ -500,7 +510,7 @@ shared<Node> digest_operator_list_to_tree(shared_array<Node> &operands, shared_a
 		if (op_no->id == OperatorID::Comma) {
 			int first = mio, last = mio;
 			get_comma_range(operators, mio, first, last);
-			auto n = build_abstract_tuple(operands.sub_ref(first, last + 1));
+			auto n = build_abstract_tuple(operands.sub_ref(first, last + 1), operands[first]->token_id);
 			operands[first] = n;
 			for (int i=last-1; i>=first; i--) {
 				operators.erase(i);
@@ -918,7 +928,7 @@ shared<Node> AbstractParser::parse_abstract_statement_var() {
 
 		expect_identifier("=", "'=' expected after tuple declaration", false);
 
-		auto tuple = build_abstract_tuple(names);
+		auto tuple = build_abstract_tuple(names, Exp.cur_token() - 1);
 
 		auto assign = parse_abstract_operator(OperatorFlags::Binary);
 
@@ -1267,30 +1277,35 @@ shared<Node> AbstractParser::parse_abstract_class() {
 		if (Exp.end_of_file())
 			break;
 
-		if (Exp.cur == Identifier::Enum) {
-			node->add(parse_abstract_enum());
-		} else if ((Exp.cur == Identifier::Class) or (Exp.cur == Identifier::Struct) or (Exp.cur == Identifier::Interface) or (Exp.cur == Identifier::Namespace) or (Exp.cur == Identifier::Trait)) {
-			auto n = parse_abstract_class();
-			node->add(n);
-		} else if (Exp.cur == Identifier::Func) {
-			auto flags = Flags::None;
-			if (meta == "interface")
-				flags_set(flags, Flags::Virtual);
-			if (meta == "namespace")
-				flags_set(flags, Flags::Static);
-			node->add(parse_abstract_function(flags));
-		} else if ((Exp.cur == Identifier::Const) or (Exp.cur == Identifier::Let)) {
-			node->add(parse_abstract_named_const());
-		} else if (Exp.cur == Identifier::Var) {
-			auto nodes = parse_abstract_variable_declaration();
-			for (auto n: weak(nodes))
+		try {
+			if (Exp.cur == Identifier::Enum) {
+				node->add(parse_abstract_enum());
+			} else if ((Exp.cur == Identifier::Class) or (Exp.cur == Identifier::Struct) or (Exp.cur == Identifier::Interface) or (Exp.cur == Identifier::Namespace) or (Exp.cur == Identifier::Trait)) {
+				auto n = parse_abstract_class();
 				node->add(n);
-		} else if (Exp.cur == Identifier::Use) {
-			node->add(parse_abstract_class_use_statement());
-		} else {
-			auto nodes = parse_abstract_variable_declaration();
-			for (auto n: weak(nodes))
-				node->add(n);
+			} else if (Exp.cur == Identifier::Func) {
+				auto flags = Flags::None;
+				if (meta == "interface")
+					flags_set(flags, Flags::Virtual);
+				if (meta == "namespace")
+					flags_set(flags, Flags::Static);
+				node->add(parse_abstract_function(flags));
+			} else if ((Exp.cur == Identifier::Const) or (Exp.cur == Identifier::Let)) {
+				node->add(parse_abstract_named_const());
+			} else if (Exp.cur == Identifier::Var) {
+				auto nodes = parse_abstract_variable_declaration();
+				for (auto n: weak(nodes))
+					node->add(n);
+			} else if (Exp.cur == Identifier::Use) {
+				node->add(parse_abstract_class_use_statement());
+			} else {
+				auto nodes = parse_abstract_variable_declaration();
+				for (auto n: weak(nodes))
+					node->add(n);
+			}
+		} catch (...) {
+			// recover...
+			Exp.skip_to_next_line_with_indent(indent0 + 1);
 		}
 	}
 	Exp.rewind();
@@ -1498,39 +1513,45 @@ shared<Node> AbstractParser::parse_abstract_top_level() {
 	// global definitions (enum, class, variables and functions)
 	while (!Exp.end_of_file()) {
 
-		if (Exp.cur == Identifier::Use) {
-			// TODO make abstract...?
-			f_parse_import();
+		try {
+			if (Exp.cur == Identifier::Use) {
+				// TODO make abstract...?
+				f_parse_import();
 
-		// enum
-		} else if (Exp.cur == Identifier::Enum) {
-			node->add(parse_abstract_enum());
+				// enum
+			} else if (Exp.cur == Identifier::Enum) {
+				node->add(parse_abstract_enum());
 
-		// class
-		} else if ((Exp.cur == Identifier::Class) or (Exp.cur == Identifier::Struct) or (Exp.cur == Identifier::Interface) or (Exp.cur == Identifier::Namespace) or (Exp.cur == Identifier::Trait)) {
-			node->add(parse_abstract_class());
+				// class
+			} else if ((Exp.cur == Identifier::Class) or (Exp.cur == Identifier::Struct) or (Exp.cur == Identifier::Interface) or (Exp.cur == Identifier::Namespace) or (Exp.cur == Identifier::Trait)) {
+				node->add(parse_abstract_class());
 
-		// func
-		} else if (Exp.cur == Identifier::Func) {
-			node->add(parse_abstract_function(Flags::Static));
+				// func
+			} else if (Exp.cur == Identifier::Func) {
+				node->add(parse_abstract_function(Flags::Static));
 
-		// macro
-		} else if (Exp.cur == Identifier::Macro) {
-			node->add(parse_abstract_function(Flags::Static | Flags::Macro));
+				// macro
+			} else if (Exp.cur == Identifier::Macro) {
+				node->add(parse_abstract_function(Flags::Static | Flags::Macro));
 
-		} else if ((Exp.cur == Identifier::Const) or (Exp.cur == Identifier::Let)) {
-			node->add(parse_abstract_named_const());
+			} else if ((Exp.cur == Identifier::Const) or (Exp.cur == Identifier::Let)) {
+				node->add(parse_abstract_named_const());
 
-		} else if (Exp.cur == Identifier::Var) {
-			auto nodes = parse_abstract_variable_declaration();
-			for (auto n: weak(nodes))
-				node->add(n);
+			} else if (Exp.cur == Identifier::Var) {
+				auto nodes = parse_abstract_variable_declaration();
+				for (auto n: weak(nodes))
+					node->add(n);
 
-		} else {
-			do_error_exp("unknown top level definition");
+			} else {
+				do_error_exp("unknown top level definition");
+			}
+			if (!Exp.end_of_file())
+				Exp.next_line();
+
+		} catch (...) {
+			// recover
+			Exp.skip_to_next_line_with_indent(0);
 		}
-		if (!Exp.end_of_file())
-			Exp.next_line();
 	}
 	return node;
 }

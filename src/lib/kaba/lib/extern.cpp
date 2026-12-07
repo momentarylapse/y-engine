@@ -20,8 +20,9 @@ int get_virtual_index(void *func, const string &tname, const string &name);
 
 extern Context *_secret_lib_context_;
 
-ExternalLinkData::ExternalLinkData(Context *c) {
-	context = c;
+ExternalLinkData::ExternalLinkData(Package* p) {
+	package = p;
+	context = package->context;
 }
 
 
@@ -114,7 +115,10 @@ void *ExternalLinkData::get_link(const string &name) {
 	return nullptr;
 }
 
-void ExternalLinkData::declare_class_size(const string &class_name, int size) {
+void ExternalLinkData::declare_class_size(const string& class_name, int size) {
+	for (const auto& s: class_sizes)
+		if (s.class_name == class_name)
+			msg_error(format("WARNING: already exported class '%s' in package '%s'", class_name, package->name));
 	ClassSize d;
 	d.class_name = class_name;
 	d.size = size;
@@ -170,34 +174,38 @@ int ExternalLinkData::process_class_num_virtuals(const string &class_name, int n
 }
 
 
-Exporter::Exporter(Context* _ctx, Package* _package) {
-	ctx = _ctx;
+Exporter::Exporter(Package* _package) {
 	package = _package;
+	ctx = package->context;
 	secret_lib_context = _secret_lib_context_;
 	x_common_types = &common_types;
 }
 Exporter::~Exporter() = default;
-void Exporter::package_info(const string& name, const string& version) {
+void Exporter::_package_info(const string& name, const string& version, int exporter_kapi_version) {
+	const auto x = context()->check_api_compatibility("exporting package " + name, exporter_kapi_version);
+	if (x.has_error())
+		msg_error(x.error().msg);
+
 	if (name != package->name)
 		if (package->name.head(name.num + 1) != (name + "@"))
-			msg_error(format("exporting symbols for wrong package: %s vs %s", name, package->name));
+			msg_error(format("exporting symbols for wrong package: (exporting: %s)  vs  (package: %s)", name, package->name));
 	if (version != package->version)
-		msg_error(format("exporting symbols for wrong package version: %s vs %s (%s)", version, package->version, name));
+		msg_error(format("exporting symbols for wrong version of package '%s': (exporting: %s)  vs  (package: %s)", name, version, package->version));
 }
 void Exporter::declare_class_size(const string& name, int size) {
 	//msg_write("SIZE:  " + name);
-	ctx->external->declare_class_size(name, size);
+	package->external->declare_class_size(name, size);
 }
 void Exporter::_declare_class_element(const string& name, int offset) {
-	ctx->external->_declare_class_element(name, offset);
+	package->external->_declare_class_element(name, offset);
 }
 void Exporter::link(const string& name, void* p) {
 	//msg_write("LINK:  " + name);
-	ctx->external->link(name, p);
+	package->external->link(name, p);
 }
 void Exporter::_link_virtual(const string& name, void* p, void* instance) {
 	//msg_write("LINK VIRTUAL:  " + name);
-	ctx->external->_link_virtual(name, p, instance);
+	package->external->_link_virtual(name, p, instance);
 }
 IContext* Exporter::context() {
 	return ctx;

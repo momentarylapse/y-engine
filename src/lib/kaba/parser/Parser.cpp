@@ -18,8 +18,6 @@ shared<Module> get_import_module(Parser *parser, const string &name, int token);
 
 void add_enum_label(const Class *type, int value, const string &label);
 
-shared<Node> build_abstract_tuple(const Array<shared<Node>> &el);
-
 void crash() {
 	int *p = nullptr;
 	*p = 4;
@@ -76,16 +74,17 @@ Parser::Parser(SyntaxTree *t) :
 }
 
 
-void Parser::parse_buffer(const string &buffer, bool just_analyse) {
-	Exp.analyse(tree, buffer);
+base::result_void Parser::parse_buffer(const string &buffer, bool just_analyse) {
+	RESULT_PROPAGATE_ERROR_VOID(Exp.analyse(tree, buffer));
 
-	parse_legacy_macros(just_analyse);
+	RESULT_PROPAGATE_ERROR_VOID(parse_legacy_macros(just_analyse));
 
-	parse();
+	RESULT_PROPAGATE_ERROR_VOID(parse());
 
 	if (config.verbose)
 		tree->show("parse:a");
 
+	return base::result_success();
 }
 
 // find the type of a (potential) constant
@@ -207,7 +206,10 @@ shared<Node> Parser::try_parse_format_string(Block *block, Value &v, int token_i
 
 		//msg_write("format:  " + xx);
 		ExpressionBuffer ee;
-		ee.analyse(tree, xx);
+		auto res = ee.analyse(tree, xx);
+		if (res.has_error())
+			throw Exception(res.error().msg, "", -1, -1, -1, nullptr);
+
 		ee.lines[0].physical_line = Exp.token_logical_line(token_id)->physical_line;
 		for (auto& t: ee.lines[0].tokens)
 			t.pos += Exp.token_line_offset(token_id) + p0 + 2;
@@ -421,7 +423,7 @@ void Parser::realize_enum(shared<Node> node, Class *_namespace) {
 			next_value = cv->as_const()->as_int();
 		} else if (flags_has(_class->flags, Flags::Extern)) {
 			// linked from host program?
-			next_value = context->external->process_class_offset(_class->cname(_namespace), c->name, next_value);
+			next_value = tree->module->package->external->process_class_offset(_class->cname(_namespace), c->name, next_value);
 		}
 		c->as_int() = (next_value ++);
 
@@ -469,7 +471,7 @@ void parser_class_add_element(Parser *p, Class *_class, const string &name, cons
 	} else {
 		_offset = mem_align(_offset, type->alignment);
 		if (flags_has(_class->flags, Flags::Extern))
-			_offset = p->context->external->process_class_offset(_class->cname(p->tree->base_class), name, _offset);
+			_offset = p->tree->module->package->external->process_class_offset(_class->cname(p->tree->base_class), name, _offset);
 		auto el = ClassElement(name, type, _offset, token_id);
 		_class->elements.add(el);
 		_offset += (int)type->size;
@@ -639,7 +641,7 @@ Class* Parser::realize_class(shared<Node> node, Class* name_space, const string&
 }
 
 void Parser::post_process_newly_parsed_class(Class *_class, int size) {
-	auto external = context->external.get();
+	auto external = tree->module->package->external.get();
 
 	for (const auto [c,n]: restore_namespace_mapping)
 		if (c == _class)
@@ -895,10 +897,12 @@ void Parser::concretify_all_functions() {
 	//for (auto *f: function_needs_parsing)   might add lambda functions...
 	for (int i=0; i<functions_to_concretify.num; i++) {
 		auto f = functions_to_concretify[i];
-		if (!f->is_extern() and (f->token_id >= 0)) {
-			if (!f->is_template() and !f->is_macro())
-				con.concretify_function_body(f);
-		}
+		try {
+			if (!f->is_extern() and (f->token_id >= 0)) {
+				if (!f->is_template() and !f->is_macro())
+					con.concretify_function_body(f);
+			}
+		} catch (...) {}
 	}
 
 	cur_func = nullptr;
@@ -936,32 +940,41 @@ void Parser::realize_tree(shared<Node> node) {
 }
 
 // convert text into script data
-void Parser::parse() {
-	Exp.reset_walker();
-	Exp.do_error_endl = [this] {
-		do_error_exp("unexpected newline");
-	};
+base::result_void Parser::parse() {
+	int num_errors_before = context->get_errors().num;
 
-	tree->root_node = parse_abstract_top_level();
+	try {
+		Exp.reset_walker();
+		Exp.do_error_endl = [this] {
+			do_error_exp("unexpected newline");
+		};
 
-	realize_tree(tree->root_node);
+		tree->root_node = parse_abstract_top_level();
 
-	concretify_all_functions();
-	
-	tree->show("aaa");
+		realize_tree(tree->root_node);
 
-#ifndef _NDEBUG
-	for (auto *f: tree->functions)
-		test_node_recursion(f->block_node.get(), tree->base_class, "a " + f->long_name());
-#endif
+		concretify_all_functions();
 
-	for (int i=0; i<tree->owned_classes.num; i++) // array might change...
-		auto_implementer.implement_functions(tree->owned_classes[i]);
+		tree->show("aaa");
 
 #ifndef _NDEBUG
-	for (auto *f: tree->functions)
-		test_node_recursion(f->block_node.get(), tree->base_class, "b " + f->long_name());
+		for (auto *f: tree->functions)
+			test_node_recursion(f->block_node.get(), tree->base_class, "a " + f->long_name());
 #endif
+
+		for (int i=0; i<tree->owned_classes.num; i++) // array might change...
+			auto_implementer.implement_functions(tree->owned_classes[i]);
+
+#ifndef _NDEBUG
+		for (auto *f: tree->functions)
+			test_node_recursion(f->block_node.get(), tree->base_class, "b " + f->long_name());
+#endif
+	} catch (Exception& e) {
+		return base::Error(e.text);
+	}
+	if (context->get_errors().num > num_errors_before)
+		return base::Error("...");
+	return base::result_success();
 }
 
 }
