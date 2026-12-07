@@ -87,6 +87,7 @@ public:
 	Any user_shader_data;
 	float image_scale = 1.0f;
 	string image_filter = "nearest";
+	bool colors_literal = false;
 
 	bool accumulate_alpha = false;
 

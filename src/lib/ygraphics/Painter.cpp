@@ -44,7 +44,10 @@ Painter::Painter(DrawingHelperData* _aux, FontManager* fm, TextCache* tc, const 
 }
 
 void Painter::set_color(const color &c) {
-	_color = context->color_input_to_shaders(c);
+	if (colors_literal)
+		_color = c;
+	else
+		_color = context->color_input_to_shaders(c);
 }
 
 void Painter::set_font_face(Face *f) {
@@ -176,6 +179,8 @@ void Painter::set_option(const string& key, const string& value) {
 		image_scale = value._float();
 	} else if (key == "image.filter") {
 		image_filter = value;
+	} else if (key == "colors.literal") {
+		colors_literal = value._bool();
 	}
 }
 }
