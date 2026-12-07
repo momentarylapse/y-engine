@@ -80,6 +80,8 @@ VkSurfaceFormatKHR choose_swap_surface_format(const Array<VkSurfaceFormatKHR>& a
 		int rating = 0;
 		if (format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
 			rating += 100;
+		if (format.colorSpace == VK_COLOR_SPACE_DISPLAY_P3_LINEAR_EXT and hdr)
+			rating += 200;
 
 // HDR found:
 //	VK_FORMAT_A2R10G10B10_UNORM_PACK32 = 58,
@@ -94,7 +96,7 @@ VkSurfaceFormatKHR choose_swap_surface_format(const Array<VkSurfaceFormatKHR>& a
 			rating += 12;
 		if (format.format == VK_FORMAT_R8G8B8A8_SRGB and gamma_correction)
 			rating += 11;
-		if (format.format == VK_FORMAT_R16G16B16A16_SFLOAT and gamma_correction and hdr)
+		if (format.format == VK_FORMAT_R16G16B16A16_SFLOAT and hdr)
 			rating += 20;
 
 		if (rating > best_rating) {
