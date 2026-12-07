@@ -133,9 +133,10 @@ void Painter::draw_rect(const rect& r) {
 void Painter::draw_image(const vec2& p, const ::Image* image) {
 	auto t = aux->get_image_texture(image);
 	t->write(*image);
+	t->set_options("magfilter=" + image_filter);
 
 	auto dset = aux->get_descriptor_set(t);
-	fill_rect(this, {p.x, p.x + image->width, p.y, p.y + image->height}, _color, 0, 0, dset, true);
+	fill_rect(this, {p.x, p.x + image->width * image_scale, p.y, p.y + image->height * image_scale}, _color, 0, 0, dset, true);
 }
 
 

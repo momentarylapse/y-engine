@@ -104,8 +104,9 @@ void Painter::draw_rect(const rect &r) {
 void Painter::draw_image(const vec2& p, const Image* image) {
 	auto t = aux->get_image_texture(image);
 	t->write(*image);
+	t->set_options("magfilter=" + image_filter);
 
-	const auto mat = mat4::translation(vec3(p + offset, 0)) * mat4::scale((float)image->width, (float)image->height, 1);
+	const auto mat = mat4::translation(vec3(p + offset, 0)) * mat4::scale((float)image->width * image_scale, (float)image->height * image_scale, 1);
 	auto s = aux->shader.get();
 	nix::set_shader(s);
 	nix::set_alpha_split(Alpha::SOURCE_ALPHA, Alpha::SOURCE_INV_ALPHA, Alpha::ZERO, Alpha::ONE);

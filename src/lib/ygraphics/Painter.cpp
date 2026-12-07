@@ -171,5 +171,12 @@ void Painter::draw_lines(const Array<vec2> &p) {
 	draw_simple(aux, vertices, mat4::ID, _color, false, _color.a < 1);
 }
 
+void Painter::set_option(const string& key, const string& value) {
+	if (key == "image.scale") {
+		image_scale = value._float();
+	} else if (key == "image.filter") {
+		image_filter = value;
+	}
+}
 }
 
