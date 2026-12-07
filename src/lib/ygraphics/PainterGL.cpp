@@ -2,10 +2,9 @@
 
 #include "Painter.h"
 #include "Context.h"
-#include <lib/ygraphics/graphics-impl.h>
-#include <lib/image/image.h>
-
+#include "graphics-impl.h"
 #include "TextCache.h"
+#include <lib/image/image.h>
 
 
 namespace ygfx {
@@ -33,7 +32,7 @@ void draw_simple(DrawingHelperData* aux, const Array<VertexX>& p, const mat4& ma
 }
 
 void Painter::clear(const color &c) {
-	nix::clear(context->color_input_to_shaders(c));
+	nix::clear(c.convert(color_space_input, color_space_shaders));
 }
 
 void Painter::draw_str(const vec2 &p, const string &str) {

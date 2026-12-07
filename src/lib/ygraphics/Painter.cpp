@@ -35,6 +35,10 @@ Painter::Painter(DrawingHelperData* _aux, FontManager* fm, TextCache* tc, const 
 
 	if (aux) {
 		context = aux->context;
+		if (context) {
+			color_space_input = context->color_space_input;
+			color_space_shaders = context->color_space_shaders;
+		}
 		Painter::set_color(White);
 		Painter::set_font("", min(16.0f, 100.0f / ui_scale.y), false, false);
 #ifdef USING_VULKAN
@@ -43,11 +47,8 @@ Painter::Painter(DrawingHelperData* _aux, FontManager* fm, TextCache* tc, const 
 	}
 }
 
-void Painter::set_color(const color &c) {
-	if (colors_literal)
-		_color = c;
-	else
-		_color = context->color_input_to_shaders(c);
+void Painter::set_color(const color& c) {
+	_color = c.convert(color_space_input, color_space_shaders);
 }
 
 void Painter::set_font_face(Face *f) {
@@ -179,8 +180,11 @@ void Painter::set_option(const string& key, const string& value) {
 		image_scale = value._float();
 	} else if (key == "image.filter") {
 		image_filter = value;
-	} else if (key == "colors.literal") {
-		colors_literal = value._bool();
+	} else if (key == "color.space") {
+		if (value == "linear")
+			color_space_input = ColorSpace::Linear;
+		else if (value == "srgb")
+			color_space_input = ColorSpace::SRGB;
 	}
 }
 }

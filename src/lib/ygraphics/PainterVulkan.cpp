@@ -2,15 +2,12 @@
 
 #include "Painter.h"
 #include "Context.h"
-#include <lib/ygraphics/font.h>
+#include "TextCache.h"
 #include <lib/vulkan/vulkan.h>
 #include <lib/image/image.h>
 #include <lib/math/mat4.h>
 #include <lib/base/algo.h>
-#include <lib/os/msg.h>
 #include <cmath>
-
-#include "TextCache.h"
 
 using namespace vulkan;
 
@@ -45,7 +42,7 @@ void draw_simple(DrawingHelperData* aux, const Array<VertexX>& p, const mat4& ma
 }
 
 void Painter::clear(const color &c) {
-	cb->clear(native_area, {context->color_input_to_shaders(c)}, 1);
+	cb->clear(native_area, {c.convert(color_space_input, color_space_shaders)}, 1);
 }
 
 void Painter::draw_str(const vec2 &p, const string &str) {

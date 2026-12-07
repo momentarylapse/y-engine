@@ -87,7 +87,8 @@ public:
 	Any user_shader_data;
 	float image_scale = 1.0f;
 	string image_filter = "nearest";
-	bool colors_literal = false;
+	ColorSpace color_space_input = ColorSpace::SRGB;
+	ColorSpace color_space_shaders = ColorSpace::SRGB;
 
 	bool accumulate_alpha = false;
 

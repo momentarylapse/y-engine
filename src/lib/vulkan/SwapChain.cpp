@@ -13,7 +13,6 @@
 #include "helper.h"
 #include "common.h"
 #include "../os/msg.h"
-
 #include <cmath>
 
 namespace vulkan {
@@ -40,8 +39,9 @@ string format_to_string(VkFormat f) {
 			return "rgba:u16";
 		case VK_FORMAT_R16G16B16A16_SFLOAT:
 			return "rgba:f16";
-	};
-	return format("(%d)", (int)f);
+		default:
+			return format("(%d)", (int)f);
+	}
 }
 
 string colorspace_to_string(VkColorSpaceKHR s) {
@@ -63,15 +63,26 @@ string colorspace_to_string(VkColorSpaceKHR s) {
 		case VK_COLOR_SPACE_PASS_THROUGH_EXT:
 			return "Pass through";
 
-	};
-	return format("(%d)", (int)s);
+		case VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT:
+			return "ext sRGB linear";
+		case VK_COLOR_SPACE_DCI_P3_NONLINEAR_EXT:
+			return "DCI P3";
+		case VK_COLOR_SPACE_ADOBERGB_NONLINEAR_EXT:
+			return "AdobeRGB";
+		case VK_COLOR_SPACE_EXTENDED_SRGB_NONLINEAR_EXT:
+			return "ext sRGB";
+		default:
+			return format("(%d)", (int)s);
+	}
 }
 
 
 VkSurfaceFormatKHR choose_swap_surface_format(const Array<VkSurfaceFormatKHR>& available_formats, OutputFlags flags) {
-	bool gamma_correction = (int)flags & (int)OutputFlags::SRGB;
+	bool input_srgb = (int)flags & (int)OutputFlags::INPUT_SRGB;
 	bool hdr = (int)flags & (int)OutputFlags::HDR;
 	if (available_formats.num == 1 and available_formats[0].format == VK_FORMAT_UNDEFINED)
+		// fallback for evil backends...
+		// hmmm, this seems to skip linear->sRGB EOTF
 		return {VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
 
 	auto best = available_formats[0];
@@ -80,24 +91,23 @@ VkSurfaceFormatKHR choose_swap_surface_format(const Array<VkSurfaceFormatKHR>& a
 		int rating = 0;
 		if (format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
 			rating += 100;
-		if (format.colorSpace == VK_COLOR_SPACE_DISPLAY_P3_LINEAR_EXT and hdr)
-			rating += 200;
-
-// HDR found:
-//	VK_FORMAT_A2R10G10B10_UNORM_PACK32 = 58,
-//	VK_FORMAT_A2B10G10R10_UNORM_PACK32 = 64,
-//	VK_FORMAT_R16G16B16A16_SFLOAT = 97,
+		if (format.colorSpace == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT)
+			rating += hdr ? 205 : 0;
+		if (format.colorSpace == VK_COLOR_SPACE_DISPLAY_P3_LINEAR_EXT)
+			rating += hdr ? 203 : 0;
+		if (format.colorSpace == VK_COLOR_SPACE_BT2020_LINEAR_EXT)
+			rating += hdr ? 200 : 0;
 
 		if (format.format == VK_FORMAT_B8G8R8A8_UNORM)
-			rating += 2;
+			rating += input_srgb ? 12 : 2;
 		if (format.format == VK_FORMAT_R8G8B8A8_UNORM)
-			rating += 1;
-		if (format.format == VK_FORMAT_B8G8R8A8_SRGB and gamma_correction)
-			rating += 12;
-		if (format.format == VK_FORMAT_R8G8B8A8_SRGB and gamma_correction)
-			rating += 11;
-		if (format.format == VK_FORMAT_R16G16B16A16_SFLOAT and hdr)
-			rating += 20;
+			rating += input_srgb ? 11 : 1;
+		if (format.format == VK_FORMAT_B8G8R8A8_SRGB)
+			rating += input_srgb ? 2 : 12;
+		if (format.format == VK_FORMAT_R8G8B8A8_SRGB)
+			rating += input_srgb ? 1 : 11;
+		if (format.format == VK_FORMAT_R16G16B16A16_SFLOAT)
+			rating += hdr ? 20 : 0;
 
 		if (rating > best_rating) {
 			best = format;
@@ -144,8 +154,8 @@ VkExtent2D choose_swap_extent(const VkSurfaceCapabilitiesKHR& capabilities, GLFW
 
 		VkExtent2D actual_extent = {(unsigned)win_width, (unsigned)win_height};
 
-		actual_extent.width = std::max(capabilities.minImageExtent.width, std::min(capabilities.maxImageExtent.width, actual_extent.width));
-		actual_extent.height = std::max(capabilities.minImageExtent.height, std::min(capabilities.maxImageExtent.height, actual_extent.height));
+		actual_extent.width = max(capabilities.minImageExtent.width, min(capabilities.maxImageExtent.width, actual_extent.width));
+		actual_extent.height = max(capabilities.minImageExtent.height, min(capabilities.maxImageExtent.height, actual_extent.height));
 
 		return actual_extent;
 	}
@@ -370,6 +380,11 @@ bool SwapChain::acquire_image(int *image_index, Semaphore *signal_sem) {
 	return true;
 }
 
+ColorSpace SwapChain::expected_input_color_space() const {
+	if (image_format == VK_FORMAT_B8G8R8A8_UNORM or image_format == VK_FORMAT_R8G8B8A8_UNORM)
+		return ColorSpace::SRGB;
+	return ColorSpace::Linear;
+}
 } /* namespace vulkan */
 
 #endif

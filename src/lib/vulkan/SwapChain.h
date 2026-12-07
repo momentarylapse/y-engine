@@ -47,7 +47,8 @@ enum class SyncMode {
 // preferences
 enum class OutputFlags {
 	NONE = 0,
-	SRGB = 1,
+	INPUT_LINEAR = 0,
+	INPUT_SRGB = 1,
 	HDR = 2
 };
 
@@ -82,6 +83,9 @@ public:
 
 	bool present(int image_index, const Array<Semaphore*>& wait_sem);
 	bool acquire_image(int* image_index, Semaphore* signal_sem);
+
+	// what should shaders produce, when rendering?
+	ColorSpace expected_input_color_space() const;
 };
 
 

@@ -46,7 +46,7 @@ void print_render_graph(Renderer* root) {
 
 
 WindowRenderer *create_window_renderer(yrenderer::Context* ctx, GLFWwindow* window) {
-	auto flags = OutputFlags::SRGB;
+	auto flags = OutputFlags::INPUT_LINEAR;
 	if (config.screen_hdr)
 		flags = (OutputFlags)((int)flags | (int)OutputFlags::HDR);
 #ifdef HAS_LIB_GLFW

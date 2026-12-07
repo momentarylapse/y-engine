@@ -31,7 +31,8 @@ enum class SyncMode {
 
 enum class OutputFlags {
 	NONE = 0,
-	SRGB = 1,
+	INPUT_LINEAR = 0,
+	INPUT_SRGB = 1,
 	HDR = 2
 };
 
