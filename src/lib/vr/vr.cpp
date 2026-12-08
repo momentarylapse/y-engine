@@ -21,6 +21,11 @@
 #define XR_USE_GRAPHICS_API_VULKAN
 #include <openxr/openxr_platform.h>
 
+#ifndef XR_API_VERSION_1_0
+// windows? ...wtf?
+#define XR_API_VERSION_1_0 XR_MAKE_VERSION(1, 0, XR_VERSION_PATCH(XR_CURRENT_API_VERSION))
+#endif
+
 namespace vulkan {
 	extern Array<string> additional_instance_extensions;
 	extern Array<string> additional_device_extensions;
